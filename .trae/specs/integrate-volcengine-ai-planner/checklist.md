@@ -1,0 +1,21 @@
+# Checklist
+
+- [x] 代理服务 `server/index.js` 可正常启动，监听 8899 端口（运行时验证通过：`GO Travel Proxy running on http://127.0.0.1:8899`）
+- [x] `POST /api/ai-plan` 路由能从 `.env` 读取 `VOLC_API_KEY` 并转发到火山方舟（代码 `process.env.VOLC_API_KEY` 读取 + 转发到 `VOLC_API_URL`，curl 验证无 Key 时返回 422）
+- [x] 系统 Prompt 约束 LLM 输出符合指定 JSON Schema（含 title/score/meta/route/outputs/mapPoints）（`buildSystemPrompt` 函数第 108-142 行，六字段完整约束）
+- [x] `mapPoints` 第 4 项 type 值 ∈ {start,end,transport,scenic,food,stay}（Prompt 第 135 行明确枚举约束）
+- [x] 火山方舟调用失败时代理返回 422，前端能捕获并降级（7 个失败分支均返回 422 + `{ok:false,error}`，前端 catch 调用 `buildPlan` + Toast）**[已废弃]** switch-to-pure-ai-mode spec 移除了降级逻辑，改为提示错误
+- [x] 前端规划页新增"AI 生成"开关，默认开启（`<input type="checkbox" id="ai-toggle" checked>`，第 1070-1079 行）**[已废弃]** switch-to-pure-ai-mode spec 改为默认关闭
+- [x] `generatePlan` 在 AI 模式下调用 `/api/ai-plan`，复用 `renderPlanResult` 渲染（`generatePlanAI` fetch 同源路径 + `finishGenerate` 调 `renderPlanResult`）**[已废弃]** switch-to-pure-ai-mode spec 重写了 generatePlan
+- [x] AI 生成失败时降级到 `buildPlan` 本地模板，Toast 提示"AI 暂不可用"（catch 块 `toast('AI 暂不可用，已用本地模板生成')` + `buildPlan`）**[已废弃]** switch-to-pure-ai-mode spec 移除了降级，改为提示错误
+- [x] AI 生成中显示加载动画，30s 超时自动降级（`AbortController` + `setTimeout(30000)` + 按钮 SVG 旋转动画）**[部分废弃]** 超时仍存在，但不再降级，改为提示错误
+- [x] AI 返回的坐标点能正常在 Leaflet 地图上渲染标注与连线（AI 返回 `mapPoints` 结构与 `buildPlan` 一致，`renderMap` 天然兼容）**[已废弃]** buildPlan 已删除，mapPoints 由 AI 直接返回
+- [x] 浏览器 Network 面板只能看到 `/api/ai-plan` 请求，看不到火山方舟真实 URL（前端 `fetch('/api/ai-plan')` 同源相对路径，真实 URL 在服务端拼接）
+- [x] 浏览器 Network 面板看不到 API Key 明文（Grep 搜索 HTML 无 `VOLC_API_KEY`/`Bearer`/`apiKey` 任何匹配，Key 仅在服务端 `process.env`）
+- [x] `.env` 被 `.gitignore` 忽略，不进入版本库（`.gitignore` 第 27-28 行包含 `.env` 与 `.env.local`）
+- [x] `.env.example` 已提交，包含占位符值与字段说明（`VOLC_API_KEY=your_volc_api_key_here` + 四字段完整说明）
+- [x] `holiday_trip_app.html` 中无任何 API Key 明文（Grep 验证：`VOLC_API_KEY`/`ark.cn-beijing`/`Bearer [a-zA-Z0-9]{20,}`/`apiKey` 均无匹配）
+- [x] `server/` 目录代码中无任何 API Key 明文（仅从 `process.env` 读取，日志只打印 Key 长度不打印 Key 值）
+- [x] README.md 已补充代理服务安装步骤与 `.env` 配置说明（「方式三：Node 代理服务」章节 + 3 步配置流程）
+- [x] README.md 已标注安全风险点（Key 保密、禁止提交 `.env`）（「安全说明」章节含三层保护 + 5 条 ⚠️ 风险点）
+- [x] 关闭代理服务后，前端降级到本地模板仍可正常生成行程（curl 验证 422 + 前端 catch 降级逻辑 + Toast 提示）**[已废弃]** switch-to-pure-ai-mode spec 移除了降级，关闭代理服务时提示错误

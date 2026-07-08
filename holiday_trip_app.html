@@ -1,0 +1,2191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>GO · AI 旅行规划 App Demo</title>
+<!--
+  GO · AI 旅行规划 App Demo · 单文件 HTML
+  形式：手机 App 外壳 + 底部 Tab 切换
+  能力：行程规划 / 高德地图标注 / 注册登录 / 社区交流 / 成就激励
+  说明：纯静态页面，所有数据存于 localStorage，双击即可打开预览。
+-->
+<style>
+  :root {
+    --ink: #1a1a1f;
+    --ink-soft: #54545e;
+    --night: #0d2230;
+    --sea: #1fc7b6;
+    --sun: #ffd166;
+    --paper: #fbf8f3;
+    --paper-2: #f3ede3;
+    --accent: #ff6b3d;
+    --accent-deep: #e2502a;
+    --line: rgba(26, 26, 31, 0.10);
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(circle at 20% 10%, rgba(31,199,182,.18), transparent 30%),
+      radial-gradient(circle at 80% 80%, rgba(255,107,61,.16), transparent 32%),
+      linear-gradient(135deg, #0d2230 0%, #1a1a1f 100%);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 12px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection { background: var(--accent); color: #fff; }
+
+  /* ---------- 手机外壳 ---------- */
+  .phone {
+    width: 390px;
+    height: 844px;
+    background: var(--paper);
+    border-radius: 54px;
+    box-shadow:
+      0 0 0 12px #1a1a1f,
+      0 0 0 14px #2a2a32,
+      0 50px 100px rgba(0,0,0,.5);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  /* 刘海 */
+  .notch {
+    position: absolute;
+    top: 0; left: 50%;
+    transform: translateX(-50%);
+    width: 150px; height: 30px;
+    background: #1a1a1f;
+    border-radius: 0 0 20px 20px;
+    z-index: 100;
+  }
+  /* 状态栏 */
+  .status-bar {
+    height: 44px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 28px 0 32px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+    z-index: 50;
+  }
+  .status-bar .right { display: flex; gap: 5px; align-items: center; font-size: 12px; }
+  .status-bar .battery {
+    width: 22px; height: 11px; border: 1.5px solid currentColor; border-radius: 3px;
+    position: relative; padding: 1.5px;
+  }
+  .status-bar .battery::after {
+    content: ""; position: absolute; right: -3px; top: 3px; width: 2px; height: 5px;
+    background: currentColor; border-radius: 0 1px 1px 0;
+  }
+  .status-bar .battery span { display: block; width: 80%; height: 100%; background: currentColor; border-radius: 1px; }
+
+  /* ---------- 内容区 ---------- */
+  .screen {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+  }
+  .tab-page {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 8px 20px 100px;
+    opacity: 0;
+    transform: translateX(20px);
+    transition: opacity .35s var(--ease), transform .35s var(--ease);
+    pointer-events: none;
+  }
+  .tab-page.active {
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+  .tab-page::-webkit-scrollbar { width: 0; }
+
+  /* ---------- 底部导航 ---------- */
+  .bottom-nav {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 82px;
+    background: rgba(251, 248, 243, 0.92);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-top: 1px solid var(--line);
+    display: flex;
+    padding: 8px 8px 24px;
+    z-index: 80;
+  }
+  .nav-item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    background: none;
+    border: 0;
+    cursor: pointer;
+    color: var(--ink-soft);
+    font-size: 10px;
+    font-weight: 700;
+    transition: color .25s var(--ease);
+  }
+  .nav-item.active { color: var(--accent); }
+  .nav-item svg { width: 22px; height: 22px; }
+  .nav-item .nav-fab {
+    width: 46px; height: 46px;
+    background: var(--accent);
+    border-radius: 16px;
+    display: grid; place-items: center;
+    color: #fff;
+    box-shadow: 0 8px 20px rgba(255,107,61,.45);
+    transform: translateY(-12px);
+    transition: transform .25s var(--ease);
+  }
+  .nav-item.active .nav-fab { transform: translateY(-14px) scale(1.04); }
+
+  /* ---------- 通用元素 ---------- */
+  .page-title {
+    font-size: 26px;
+    font-weight: 850;
+    letter-spacing: -.02em;
+    margin: 14px 0 4px;
+  }
+  .page-sub {
+    font-size: 13px;
+    color: var(--ink-soft);
+    margin-bottom: 18px;
+  }
+  .eyebrow {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  .card {
+    background: #fff;
+    border-radius: 20px;
+    padding: 18px;
+    box-shadow: 0 8px 24px rgba(13,34,48,.06);
+    border: 1px solid var(--line);
+    margin-bottom: 14px;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    padding: 14px;
+    border-radius: 999px;
+    border: 0;
+    font-size: 15px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: transform .2s var(--ease), box-shadow .25s var(--ease), background .25s var(--ease);
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+    box-shadow: 0 10px 24px rgba(255,107,61,.4);
+  }
+  .btn-primary:hover { transform: translateY(-1px); background: var(--accent-deep); }
+  .btn-ghost {
+    background: var(--paper-2);
+    color: var(--ink);
+  }
+  .btn-dark {
+    background: var(--ink);
+    color: #fff;
+  }
+  .input {
+    width: 100%;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--paper-2);
+    border: 1px solid var(--line);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+    font-family: inherit;
+    outline: none;
+    transition: border-color .2s, background .2s;
+  }
+  .input:focus { border-color: var(--accent); background: #fff; }
+  .input::placeholder { color: var(--ink-soft); opacity: .55; font-weight: 500; }
+
+  /* 标签胶囊 */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    background: var(--paper-2);
+    color: var(--ink-soft);
+    border: 0;
+    cursor: pointer;
+    transition: all .2s var(--ease);
+  }
+  .chip.active {
+    background: var(--accent);
+    color: #fff;
+    box-shadow: 0 6px 16px rgba(255,107,61,.32);
+  }
+
+  /* Toast */
+  .toast {
+    position: absolute;
+    top: 60px; left: 50%;
+    transform: translateX(-50%) translateY(-20px);
+    background: rgba(13,34,48,.94);
+    color: #fff;
+    padding: 10px 18px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 700;
+    z-index: 200;
+    opacity: 0;
+    transition: opacity .3s, transform .3s;
+    pointer-events: none;
+    white-space: nowrap;
+    max-width: 90%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* 成就弹窗 */
+  .modal-mask {
+    position: absolute;
+    inset: 0;
+    background: rgba(13,34,48,.5);
+    backdrop-filter: blur(6px);
+    z-index: 180;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 32px;
+  }
+  .modal-mask.show { display: flex; animation: fadeIn .3s var(--ease); }
+  .modal {
+    background: var(--paper);
+    border-radius: 28px;
+    padding: 28px 24px;
+    width: 100%;
+    text-align: center;
+    border: 1px solid var(--accent);
+    animation: popIn .4s var(--ease);
+  }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes popIn {
+    0% { opacity: 0; transform: scale(.85) translateY(20px); }
+    100% { opacity: 1; transform: scale(1) translateY(0); }
+  }
+
+  /* ---------- 首页 Hero ---------- */
+  .hero-card {
+    position: relative;
+    border-radius: 24px;
+    overflow: hidden;
+    height: 320px;
+    color: #fff;
+    margin-bottom: 18px;
+    background:
+      linear-gradient(180deg, rgba(20,18,16,.25) 0%, rgba(20,18,16,.65) 100%),
+      url('https://console.enterprise.trae.cn/api/ide/v1/text_to_image?prompt=aerial%20view%20of%20a%20winding%20coastal%20road%20along%20turquoise%20sea%2C%20warm%20golden%20hour%20sunlight%2C%20a%20small%20car%20driving%2C%20lush%20green%20hills%2C%20cinematic%20travel%20photography%2C%20wide%20open%20space%2C%20freedom%20and%20escape%20mood&image_size=portrait_4_3') center/cover no-repeat;
+  }
+  .hero-card .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(255,255,255,.16);
+    border: 1px solid rgba(255,255,255,.3);
+    font-size: 11px;
+    font-weight: 700;
+    backdrop-filter: blur(6px);
+  }
+  .hero-card .pulse {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 0 rgba(255,107,61,.7);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(255,107,61,.7); }
+    70% { box-shadow: 0 0 0 8px rgba(255,107,61,0); }
+    100% { box-shadow: 0 0 0 0 rgba(255,107,61,0); }
+  }
+  .hero-card .hero-body {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    padding: 22px;
+  }
+  .hero-card h1 {
+    font-size: 28px;
+    font-weight: 850;
+    letter-spacing: -.02em;
+    line-height: 1.1;
+    text-shadow: 0 2px 14px rgba(0,0,0,.3);
+  }
+  .hero-card .sub {
+    font-size: 13px;
+    color: rgba(255,255,255,.88);
+    margin-top: 8px;
+  }
+
+  /* 三步流程 */
+  .steps { display: grid; gap: 10px; margin-bottom: 18px; }
+  .step-mini {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding: 14px;
+    background: #fff;
+    border-radius: 18px;
+    border: 1px solid var(--line);
+  }
+  .step-mini .num {
+    flex: none;
+    width: 32px; height: 32px;
+    border-radius: 10px;
+    background: var(--ink);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 800;
+    display: grid; place-items: center;
+  }
+  .step-mini:nth-child(2) .num { background: var(--accent); }
+  .step-mini:nth-child(3) .num { background: var(--sea); }
+  .step-mini .t b { font-size: 14px; font-weight: 750; display: block; }
+  .step-mini .t span { font-size: 12px; color: var(--ink-soft); }
+
+  /* ---------- 规划页 ---------- */
+  .field {
+    background: var(--paper-2);
+    border-radius: 16px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    margin-bottom: 10px;
+  }
+  .field label {
+    display: block;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .1em;
+    color: var(--ink-soft);
+    margin-bottom: 6px;
+    text-transform: uppercase;
+  }
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stepper {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .stepper button {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    background: #fff;
+    border: 1px solid var(--line);
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--ink);
+    cursor: pointer;
+    display: grid; place-items: center;
+    transition: all .2s;
+  }
+  .stepper button:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .stepper .val { font-size: 18px; font-weight: 850; }
+
+  .transport-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .transport-btn {
+    padding: 8px 4px;
+    border-radius: 12px;
+    background: #fff;
+    border: 1px solid var(--line);
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--ink-soft);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    transition: all .2s;
+  }
+  .transport-btn.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+    box-shadow: 0 6px 14px rgba(255,107,61,.3);
+  }
+
+  /* 行程结果卡 */
+  .plan-result {
+    background: #fff;
+    border-radius: 24px;
+    padding: 20px;
+    border: 1px solid var(--line);
+    box-shadow: 0 14px 40px rgba(13,34,48,.10);
+    margin-top: 16px;
+  }
+  .plan-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .plan-head h3 { font-size: 17px; font-weight: 800; line-height: 1.25; }
+  .plan-score {
+    flex: none;
+    padding: 6px 10px;
+    border-radius: 999px;
+    background: var(--sun);
+    color: var(--night);
+    font-size: 11px;
+    font-weight: 900;
+  }
+  .plan-meta { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+  .plan-meta span {
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--night);
+    background: rgba(31,199,182,.14);
+    padding: 4px 8px;
+    border-radius: 999px;
+  }
+  .route-line {
+    position: relative;
+    margin-top: 18px;
+    padding-left: 22px;
+    display: grid;
+    gap: 14px;
+  }
+  .route-line::before {
+    content: "";
+    position: absolute;
+    left: 7px; top: 6px; bottom: 6px;
+    width: 2px;
+    background: linear-gradient(var(--sea), var(--accent));
+  }
+  .route-point { position: relative; }
+  .route-point::before {
+    content: "";
+    position: absolute;
+    left: -19px; top: 4px;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: #fff;
+    border: 3px solid var(--accent);
+  }
+  .route-point b { font-size: 13px; display: block; }
+  .route-point span { font-size: 12px; color: var(--ink-soft); }
+  .output-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 16px; }
+  .output-item {
+    background: var(--night);
+    color: #fff;
+    border-radius: 14px;
+    padding: 10px;
+  }
+  .output-item small { display: block; color: rgba(255,255,255,.55); font-weight: 800; font-size: 9px; margin-bottom: 4px; text-transform: uppercase; letter-spacing: .1em; }
+  .output-item b { font-size: 11px; line-height: 1.3; display: block; }
+
+  /* 地图容器 */
+  .map-wrap {
+    margin-top: 14px;
+    border-radius: 18px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    background: #e8f3ef;
+    position: relative;
+    height: 220px;
+  }
+  #mapContainer { width: 100%; height: 100%; }
+  .map-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+    padding: 0 4px;
+  }
+  .map-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--ink-soft);
+  }
+  .map-legend i {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+
+  /* ---------- 社区页 ---------- */
+  .post-card {
+    background: #fff;
+    border-radius: 20px;
+    padding: 16px;
+    border: 1px solid var(--line);
+    margin-bottom: 12px;
+  }
+  .post-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .avatar {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--sun));
+    color: #fff;
+    display: grid; place-items: center;
+    font-weight: 800;
+    font-size: 14px;
+    flex: none;
+  }
+  .post-head .meta { flex: 1; min-width: 0; }
+  .post-head .meta b { font-size: 13px; display: block; }
+  .post-head .meta small { font-size: 11px; color: var(--ink-soft); }
+  .post-dest {
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--accent);
+    background: rgba(255,107,61,.1);
+    padding: 4px 8px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .post-card h3 { font-size: 15px; font-weight: 800; margin-bottom: 6px; }
+  .post-card p { font-size: 13px; color: var(--ink-soft); line-height: 1.55; }
+  .post-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+  .post-tags span {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--sea);
+    background: rgba(31,199,182,.1);
+    padding: 3px 7px;
+    border-radius: 999px;
+  }
+  .post-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .like-btn {
+    background: none;
+    border: 0;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-soft);
+    cursor: pointer;
+    padding: 0;
+  }
+  .like-btn.liked { color: var(--accent); }
+  .like-btn.liked svg { fill: currentColor; }
+
+  /* 浮动发帖按钮 */
+  .fab {
+    position: absolute;
+    right: 18px;
+    bottom: 100px;
+    width: 52px; height: 52px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    border: 0;
+    box-shadow: 0 10px 24px rgba(255,107,61,.45);
+    cursor: pointer;
+    display: grid; place-items: center;
+    z-index: 70;
+    transition: transform .2s;
+  }
+  .fab:hover { transform: scale(1.06); }
+
+  /* ---------- 成就页 ---------- */
+  .level-card {
+    background: var(--night);
+    color: var(--paper);
+    border-radius: 24px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+    margin-bottom: 16px;
+  }
+  .level-card::before {
+    content: "";
+    position: absolute;
+    top: -40px; right: -40px;
+    width: 160px; height: 160px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,107,61,.3), transparent 70%);
+  }
+  .level-card .lv-row { display: flex; align-items: center; gap: 14px; position: relative; }
+  .lv-badge {
+    width: 64px; height: 64px;
+    border-radius: 20px;
+    background: linear-gradient(135deg, var(--accent), var(--sun));
+    display: grid; place-items: center;
+    color: #fff;
+    font-size: 22px;
+    font-weight: 850;
+    box-shadow: 0 8px 20px rgba(255,107,61,.4);
+    flex: none;
+  }
+  .lv-info b { font-size: 18px; font-weight: 850; display: block; }
+  .lv-info span { font-size: 12px; color: rgba(251,248,243,.7); }
+  .lv-progress {
+    margin-top: 14px;
+    position: relative;
+  }
+  .lv-progress .bar {
+    height: 8px;
+    background: rgba(255,255,255,.14);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .lv-progress .bar > div {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--sun));
+    border-radius: 999px;
+    transition: width .6s var(--ease);
+  }
+  .lv-progress .labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 700;
+    margin-top: 6px;
+  }
+  .lv-progress .labels .pts { color: var(--accent); }
+  .lv-progress .labels .next { color: rgba(251,248,243,.6); }
+
+  .ach-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .ach-item {
+    background: #fff;
+    border-radius: 18px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    text-align: center;
+    transition: transform .2s;
+  }
+  .ach-item.unlocked {
+    background: linear-gradient(135deg, rgba(255,209,102,.18), rgba(255,107,61,.1));
+    border-color: rgba(255,107,61,.3);
+  }
+  .ach-item.locked { opacity: .65; }
+  .ach-icon {
+    width: 44px; height: 44px;
+    border-radius: 14px;
+    margin: 0 auto 8px;
+    display: grid; place-items: center;
+  }
+  .ach-item.unlocked .ach-icon {
+    background: linear-gradient(135deg, var(--accent), var(--sun));
+    color: #fff;
+    box-shadow: 0 6px 14px rgba(255,107,61,.3);
+  }
+  .ach-item.locked .ach-icon {
+    background: var(--paper-2);
+    color: var(--ink-soft);
+  }
+  .ach-item b { font-size: 12px; font-weight: 800; display: block; }
+  .ach-item small { font-size: 10px; color: var(--ink-soft); display: block; margin-top: 2px; }
+  .ach-item .pts {
+    display: inline-block;
+    margin-top: 6px;
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 999px;
+  }
+  .ach-item.unlocked .pts { background: var(--accent); color: #fff; }
+  .ach-item.locked .pts { background: var(--paper-2); color: var(--ink-soft); }
+  .ach-progress {
+    height: 4px;
+    background: var(--paper-2);
+    border-radius: 999px;
+    margin-top: 8px;
+    overflow: hidden;
+  }
+  .ach-progress > div {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 999px;
+    transition: width .5s var(--ease);
+  }
+
+  /* 排行榜 */
+  .rank-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    border-radius: 14px;
+    transition: background .2s;
+  }
+  .rank-row.me { background: rgba(255,107,61,.1); border: 1px solid rgba(255,107,61,.2); }
+  .rank-num {
+    width: 24px;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 850;
+    color: var(--ink-soft);
+  }
+  .rank-row:nth-child(1) .rank-num { color: var(--accent); }
+  .rank-row .avatar { width: 30px; height: 30px; font-size: 12px; }
+  .rank-row .info { flex: 1; min-width: 0; }
+  .rank-row .info b { font-size: 13px; display: block; }
+  .rank-row .info small { font-size: 11px; color: var(--ink-soft); }
+  .rank-row .pts { font-size: 14px; font-weight: 850; color: var(--accent); }
+
+  /* ---------- 登录页 ---------- */
+  .auth-wrap {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(circle at 20% 15%, rgba(31,199,182,.2), transparent 30%),
+      radial-gradient(circle at 80% 75%, rgba(255,107,61,.18), transparent 32%),
+      linear-gradient(135deg, #fff 0%, #f7f0e4 100%);
+    z-index: 150;
+    display: none;
+    flex-direction: column;
+    padding: 60px 28px 40px;
+    overflow-y: auto;
+  }
+  .auth-wrap.show { display: flex; }
+  .auth-logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    justify-content: center;
+    margin-bottom: 30px;
+  }
+  .auth-logo .dot {
+    width: 38px; height: 38px;
+    border-radius: 12px;
+    background: var(--accent);
+    display: grid; place-items: center;
+    color: #fff;
+    box-shadow: 0 8px 20px rgba(255,107,61,.4);
+  }
+  .auth-logo .name { font-size: 22px; font-weight: 850; }
+  .auth-card {
+    background: rgba(255,255,255,.8);
+    backdrop-filter: blur(14px);
+    border-radius: 24px;
+    padding: 22px;
+    border: 1px solid rgba(255,255,255,.5);
+    box-shadow: 0 14px 40px rgba(13,34,48,.1);
+  }
+  .auth-tabs {
+    display: flex;
+    background: var(--paper-2);
+    border-radius: 999px;
+    padding: 4px;
+    margin-bottom: 18px;
+  }
+  .auth-tabs button {
+    flex: 1;
+    padding: 8px;
+    border: 0;
+    background: none;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--ink-soft);
+    cursor: pointer;
+    transition: all .2s;
+  }
+  .auth-tabs button.active {
+    background: var(--accent);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(255,107,61,.3);
+  }
+  .auth-field { margin-bottom: 10px; }
+
+  /* 我的页 */
+  .profile-header {
+    text-align: center;
+    padding: 20px 0 10px;
+  }
+  .profile-header .avatar { width: 72px; height: 72px; font-size: 28px; margin: 0 auto 12px; }
+  .profile-header b { font-size: 20px; font-weight: 850; display: block; }
+  .profile-header small { font-size: 12px; color: var(--ink-soft); }
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin: 16px 0;
+  }
+  .stat-box {
+    background: #fff;
+    border-radius: 16px;
+    padding: 12px 8px;
+    text-align: center;
+    border: 1px solid var(--line);
+  }
+  .stat-box .v { font-size: 20px; font-weight: 850; color: var(--accent); }
+  .stat-box .l { font-size: 10px; color: var(--ink-soft); font-weight: 700; }
+  .menu-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px;
+    background: #fff;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: transform .2s;
+  }
+  .menu-item:hover { transform: translateX(2px); }
+  .menu-item .icon {
+    width: 32px; height: 32px;
+    border-radius: 10px;
+    background: var(--paper-2);
+    display: grid; place-items: center;
+    color: var(--accent);
+  }
+  .menu-item b { flex: 1; font-size: 14px; font-weight: 700; }
+
+  /* 空状态 */
+  .empty {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--ink-soft);
+  }
+  .empty .emoji { font-size: 36px; margin-bottom: 8px; }
+
+  /* 滚动渐显 */
+  .reveal { opacity: 0; transform: translateY(16px); transition: opacity .6s var(--ease), transform .6s var(--ease); }
+  .reveal.in { opacity: 1; transform: translateY(0); }
+
+  /* 隐藏高德 logo（demo） */
+  .amap-logo, .amap-copyright { opacity: .35 !important; }
+
+  /* Leaflet 标注与弹窗样式 */
+  .leaflet-container { background: #e8f3ef; font-family: inherit; }
+  .leaflet-marker-icon { background: transparent; border: 0; }
+  .go-marker {
+    width: 30px; height: 30px;
+    border-radius: 50%;
+    background: var(--c);
+    border: 2px solid #fff;
+    box-shadow: 0 3px 10px rgba(13,34,48,.3);
+    display: grid; place-items: center;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 900;
+  }
+  .go-marker::after {
+    content: "";
+    position: absolute;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: #fff;
+    opacity: .75;
+  }
+  .go-label {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #fff;
+    color: var(--c);
+    font-size: 10px;
+    font-weight: 800;
+    box-shadow: 0 3px 10px rgba(13,34,48,.14);
+    white-space: nowrap;
+    border: 1px solid var(--c);
+    border-color: color-mix(in srgb, var(--c) 30%, transparent);
+  }
+  .leaflet-popup-content-wrapper {
+    border-radius: 14px;
+    box-shadow: 0 14px 36px rgba(13,34,48,.18);
+    padding: 0;
+  }
+  .leaflet-popup-content { margin: 12px 14px; font-family: inherit; }
+  .popup-title { font-size: 13px; font-weight: 900; color: #0d2230; margin-bottom: 5px; }
+  .popup-tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 900; margin-bottom: 7px; }
+  .popup-desc { font-size: 11px; line-height: 1.5; color: #54545e; }
+
+  /* AI 开关 toggle 样式 */
+  .toggle-slider::before {
+    content: "";
+    position: absolute;
+    height: 18px; width: 18px;
+    left: 2px; top: 2px;
+    background: #fff;
+    border-radius: 50%;
+    transition: .3s cubic-bezier(0.22,1,0.36,1);
+    box-shadow: 0 2px 6px rgba(0,0,0,.15);
+  }
+  input:checked + .toggle-slider { background: var(--accent); border-color: var(--accent); }
+  input:checked + .toggle-slider::before { transform: translateX(20px); }
+
+  /* Leaflet CSS（CDN） */
+</style>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+</head>
+<body>
+
+<!-- ============ 手机外壳 ============ -->
+<div class="phone">
+  <div class="notch"></div>
+
+  <!-- 状态栏 -->
+  <div class="status-bar">
+    <span id="clock">9:41</span>
+    <span class="right">
+      <span>5G</span>
+      <span class="battery"><span></span></span>
+    </span>
+  </div>
+
+  <!-- 屏幕区 -->
+  <div class="screen">
+
+    <!-- ============ 首页 ============ -->
+    <div class="tab-page active" id="page-home">
+      <div class="hero-card reveal">
+        <div class="hero-body">
+          <span class="badge"><span class="pulse"></span>GO · 把假期交给风</span>
+          <h1>想去远一点的地方，<br>先从一句话开始。</h1>
+          <p class="sub">告诉 GO 你的时间、心情，它会把散落的灵感整理成一条可以抵达的路。</p>
+        </div>
+      </div>
+
+      <div class="eyebrow reveal">把念头变成路</div>
+      <div class="steps">
+        <div class="step-mini reveal">
+          <div class="num">1</div>
+          <div class="t"><b>写下此刻的你</b><span>出发地、时间、交通与心情，像写便签一样交给 GO。</span></div>
+        </div>
+        <div class="step-mini reveal">
+          <div class="num">2</div>
+          <div class="t"><b>AI 替你辨认远方</b><span>它把距离、景点、人流与预算揉在一起，筛出值得奔赴的方向。</span></div>
+        </div>
+        <div class="step-mini reveal">
+          <div class="num">3</div>
+          <div class="t"><b>把路线装进口袋</b><span>行程、吃住、地图标注一并生成，留下余地也给出方向。</span></div>
+        </div>
+      </div>
+
+      <div class="card reveal" style="background:linear-gradient(135deg,var(--night),#1a3040);color:#fff;border:0;">
+        <div class="eyebrow" style="color:var(--accent)">GO 的意义</div>
+        <b style="font-size:16px;display:block;margin-bottom:6px">让每个短暂假期，都拥有被认真安排的浪漫。</b>
+        <p style="font-size:12px;color:rgba(251,248,243,.7);margin-bottom:14px">把分散的攻略、地图、预算收束成一次清晰生成。</p>
+        <button class="btn btn-primary" onclick="switchTab('plan')">写下我的出发 →</button>
+      </div>
+
+      <div class="card reveal" style="text-align:center;padding:14px">
+        <small style="color:var(--ink-soft);font-size:11px">把散落的心愿，整理成一条发光的路 · Demo</small>
+      </div>
+    </div>
+
+    <!-- ============ 规划页 ============ -->
+    <div class="tab-page" id="page-plan">
+      <div class="eyebrow">GO 为你写一条路</div>
+      <h1 class="page-title">行程规划</h1>
+      <p class="page-sub">告诉 GO 你的时间、人数、交通和心情</p>
+
+      <div class="field">
+        <label>出发地</label>
+        <input class="input" id="f-origin" value="" placeholder="如：西安、北京、上海…" style="background:transparent;border:0;padding:0;font-size:15px;font-weight:700" />
+        <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px" id="origin-quick"></div>
+      </div>
+
+      <div class="field">
+        <label>目的地 <small style="font-size:10px;color:var(--ink-soft);font-weight:600">可选，若不填则由 AI 自由规划</small></label>
+        <input class="input" id="f-destination" value="" placeholder="如：青岛、大理、京都…留空则自由规划" style="background:transparent;border:0;padding:0;font-size:15px;font-weight:700" />
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>假期天数</label>
+          <div class="stepper">
+            <button onclick="stepChange('days',-1)">−</button>
+            <span class="val" id="f-days">2</span>
+            <button onclick="stepChange('days',1)">+</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>人数</label>
+          <div class="stepper">
+            <button onclick="stepChange('people',-1)">−</button>
+            <span class="val" id="f-people">2</span>
+            <button onclick="stepChange('people',1)">+</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>交通方式 <small style="font-size:10px;color:var(--ink-soft);font-weight:600">可多选，搭配组合</small></label>
+        <div class="transport-grid" id="transport-grid">
+          <button class="transport-btn active" data-v="train">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="14" rx="2"/><circle cx="8.5" cy="14.5" r="1"/><circle cx="15.5" cy="14.5" r="1"/><path d="M4 11h16M8 19l-2 2M16 19l2 2"/></svg>
+            高铁
+          </button>
+          <button class="transport-btn" data-v="car">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12l2-6h14l2 6M5 12h14v6H5z"/><circle cx="8" cy="18" r="1.5"/><circle cx="16" cy="18" r="1.5"/></svg>
+            自驾
+          </button>
+          <button class="transport-btn" data-v="bus">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11M4 17v2M20 17v2M4 17h16"/><circle cx="8" cy="17" r="1.5"/><circle cx="16" cy="17" r="1.5"/></svg>
+            大巴
+          </button>
+          <button class="transport-btn" data-v="plane">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12l-9-9-1 7-7 1 9 9 1-7 7-1z"/></svg>
+            飞机
+          </button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>心情偏好</label>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px" id="pref-grid">
+          <button class="chip active" data-v="去海边发呆">去海边发呆</button>
+          <button class="chip" data-v="在人间烟火里走走">在人间烟火里走走</button>
+          <button class="chip" data-v="和喜欢的人看夜色">和喜欢的人看夜色</button>
+          <button class="chip" data-v="避暑纳凉">避暑纳凉</button>
+          <button class="chip" data-v="偏好吃喝">偏好吃喝</button>
+          <button class="chip" data-v="亲子出游">亲子出游</button>
+          <button class="chip" data-v="摄影打卡">摄影打卡</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;margin-top:6px">
+          <input class="input" id="pref-custom" placeholder="或输入自定义心情，如：温泉放松、徒步露营…" style="flex:1;font-size:12px;padding:7px 10px;border:1px solid var(--line);border-radius:999px" />
+          <button class="chip" id="pref-custom-add" style="white-space:nowrap">+ 添加</button>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" id="generate-btn" style="margin-top:6px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg>
+        生成行程方案
+      </button>
+
+      <div id="plan-result-wrap"></div>
+    </div>
+
+    <!-- ============ 社区页 ============ -->
+    <div class="tab-page" id="page-community">
+      <div class="eyebrow">GO 社区</div>
+      <h1 class="page-title">在路上的人</h1>
+      <p class="page-sub">看看别人怎样把假期交给风</p>
+
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px" id="tag-filter">
+        <button class="chip active" data-v="全部">✦ 全部</button>
+        <button class="chip" data-v="海边"># 海边</button>
+        <button class="chip" data-v="美食"># 美食</button>
+        <button class="chip" data-v="情侣"># 情侣</button>
+        <button class="chip" data-v="自然"># 自然</button>
+        <button class="chip" data-v="夜景"># 夜景</button>
+      </div>
+
+      <div id="posts-list"></div>
+
+      <button class="fab" id="compose-btn" title="发布动态">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </div>
+
+    <!-- ============ 成就页 ============ -->
+    <div class="tab-page" id="page-achievements">
+      <div class="eyebrow">我的成就</div>
+      <h1 class="page-title">徽章与排行</h1>
+      <p class="page-sub">每一次出发，都被认真记住</p>
+
+      <div id="level-card-wrap"></div>
+
+      <div style="font-size:13px;font-weight:800;margin:6px 0 10px">徽章墙</div>
+      <div class="ach-grid" id="ach-grid"></div>
+
+      <div style="font-size:13px;font-weight:800;margin:20px 0 10px">积分排行榜</div>
+      <div class="card" style="padding:8px" id="rank-list"></div>
+    </div>
+
+    <!-- ============ 我的页 ============ -->
+    <div class="tab-page" id="page-profile">
+      <div id="profile-content"></div>
+    </div>
+
+  </div>
+
+  <!-- 底部导航 -->
+  <nav class="bottom-nav">
+    <button class="nav-item active" data-tab="home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12l9-9 9 9M5 10v10h14V10"/></svg>
+      首页
+    </button>
+    <button class="nav-item" data-tab="plan">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 20l-6-3V4l6 3 6-3 6 3v13l-6-3-6 3zM9 7v13M15 4v13"/></svg>
+      规划
+    </button>
+    <button class="nav-item" data-tab="community">
+      <span class="nav-fab">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+      </span>
+      社区
+    </button>
+    <button class="nav-item" data-tab="achievements">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="5"/><path d="M8.5 12.5L7 22l5-3 5 3-1.5-9.5"/></svg>
+      成就
+    </button>
+    <button class="nav-item" data-tab="profile">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>
+      我的
+    </button>
+  </nav>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <!-- 成就解锁弹窗 -->
+  <div class="modal-mask" id="ach-modal">
+    <div class="modal">
+      <div style="width:64px;height:64px;margin:0 auto 14px;border-radius:20px;background:linear-gradient(135deg,var(--accent),var(--sun));display:grid;place-items:center;color:#fff;box-shadow:0 10px 24px rgba(255,107,61,.4)">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg>
+      </div>
+      <div style="font-size:11px;font-weight:800;letter-spacing:.16em;color:var(--accent);text-transform:uppercase;margin-bottom:6px">成就解锁</div>
+      <h3 id="ach-modal-name" style="font-size:22px;font-weight:850;margin-bottom:8px"></h3>
+      <div id="ach-modal-pts" style="display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:999px;background:rgba(255,209,102,.3);color:var(--night);font-size:13px;font-weight:800"></div>
+      <button class="btn btn-primary" style="margin-top:18px" onclick="closeAchModal()">继续出发</button>
+    </div>
+  </div>
+
+  <!-- 登录注册覆盖层 -->
+  <div class="auth-wrap" id="auth-wrap">
+    <div class="auth-logo">
+      <span class="dot">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 22s8-7.5 8-13a8 8 0 1 0-16 0c0 5.5 8 13 8 13z"/><circle cx="12" cy="9" r="2.5"/></svg>
+      </span>
+      <span class="name">GO</span>
+    </div>
+
+    <div class="auth-card">
+      <div class="auth-tabs">
+        <button class="active" data-mode="login" onclick="switchAuthMode('login')">登录</button>
+        <button data-mode="register" onclick="switchAuthMode('register')">注册</button>
+      </div>
+
+      <div class="auth-field" id="nickname-field" style="display:none">
+        <input class="input" id="auth-nickname" placeholder="昵称：你想被怎么称呼" />
+      </div>
+      <div class="auth-field">
+        <input class="input" id="auth-email" type="email" placeholder="邮箱" />
+      </div>
+      <div class="auth-field">
+        <input class="input" id="auth-password" type="password" placeholder="密码（至少 6 位）" />
+      </div>
+
+      <button class="btn btn-primary" id="auth-submit" style="margin-top:6px">登录</button>
+
+      <div style="text-align:center;font-size:11px;color:var(--ink-soft);margin-top:14px">
+        Demo：使用任意邮箱注册，数据存于本地
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* =========================================================
+ * GO App · 数据与状态
+ * ========================================================= */
+
+/** 标注点样式 */
+var STOP_STYLE = {
+  start: { label: '出发', color: '#14b8a6' },
+  end: { label: '返程', color: '#14b8a6' },
+  transport: { label: '交通', color: '#5b8cff' },
+  scenic: { label: '景点', color: '#ff6b35' },
+  food: { label: '餐饮', color: '#ffd166' },
+  stay: { label: '住宿', color: '#8b5cf6' }
+};
+
+/** 成就定义 */
+var ACHIEVEMENTS = [
+  { id: 'first_plan', name: '初次启程', desc: '首次生成行程', icon: 'compass', points: 10, check: function(s){ return { cur: Math.min(s.planCount,1), tgt: 1 }; } },
+  { id: 'collector', name: '路线收藏家', desc: '收藏 3 条行程', icon: 'bookmark', points: 20, check: function(s){ return { cur: Math.min(s.favCount,3), tgt: 3 }; } },
+  { id: 'social_star', name: '社区新星', desc: '发布首条动态', icon: 'sparkles', points: 15, check: function(s){ return { cur: Math.min(s.postCount,1), tgt: 1 }; } },
+  { id: 'popular', name: '人气创作者', desc: '单条动态获赞 10+', icon: 'heart', points: 30, check: function(s){ return { cur: Math.min(s.maxLikes,10), tgt: 10 }; } },
+  { id: 'weekend_master', name: '周末达人', desc: '累计 5 次规划', icon: 'award', points: 50, check: function(s){ return { cur: Math.min(s.planCount,5), tgt: 5 }; } }
+];
+
+var LEVELS = [
+  { lv: 1, title: '启程者', min: 0 },
+  { lv: 2, title: '探索者', min: 50 },
+  { lv: 3, title: '旅人', min: 150 },
+  { lv: 4, title: '行者', min: 300 },
+  { lv: 5, title: '风的旅人', min: 600 }
+];
+
+var ACH_ICONS = {
+  compass: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M16 8l-2 6-6 2 2-6 6-2z"/></svg>',
+  bookmark: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
+  sparkles: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg>',
+  heart: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>',
+  award: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="6"/><path d="M8.5 13.5L7 22l5-3 5 3-1.5-8.5"/></svg>'
+};
+
+/** 预置社区种子动态 */
+var SEED_POSTS = [
+  { id: 1, userId: 'seed1', nickname: '海的旅人', title: '阿那亚的清晨，把风听完', content: '凌晨五点的海边只有我和海鸥，孤独图书馆开门时第一个走进去，光线从书架间漏下来。这是一次被 GO 安排好的浪漫。', destination: '阿那亚', tags: ['海边','文艺','短途'], likes: 18, createdAt: '2026-06-20' },
+  { id: 2, userId: 'seed2', nickname: '街角吃货', title: '天津西北角，热气腾腾的清晨', content: '锅巴菜、煎饼果子、耳朵眼炸糕……跟着 GO 的路线一路吃过去，五大道的洋楼在午后阳光里特别好看。', destination: '天津', tags: ['美食','citywalk'], likes: 24, createdAt: '2026-06-22' },
+  { id: 3, userId: 'seed3', nickname: '夜里看星', title: '古北水镇的夜，适合两个人', content: '灯火沿着水面亮起来，温泉池里的星空很近。司马台长城的轻徒步适合第二天上午，山风很清醒。', destination: '古北水镇', tags: ['情侣','夜景','温泉'], likes: 31, createdAt: '2026-06-24' },
+  { id: 4, userId: 'seed4', nickname: '周末出逃', title: '周末两天，把自己交给山', content: '从北京自驾 2 小时就到了雾灵山，夜里没有光污染，银河肉眼可见。GO 帮我挑的民宿就在山脚，老板娘煮的粥很香。', destination: '雾灵山', tags: ['自然','自驾','星空'], likes: 12, createdAt: '2026-06-25' }
+];
+
+/* =========================================================
+ * 本地存储管理
+ * ========================================================= */
+
+var STORE_KEY = 'go_app_data_v1';
+
+/** 默认数据 */
+function defaultData() {
+  return {
+    user: null,            // { id, email, nickname, points, level, planCount }
+    users: [],             // 注册用户列表（含 password）
+    posts: SEED_POSTS.slice(),
+    likes: {},             // postId -> [userId]
+    favorites: [],         // 当前用户收藏的行程
+    achievements: {},      // userId -> { achId: { unlocked, progress } }
+    planCount: 0,
+    currentPlan: null,
+    authMode: 'login'
+  };
+}
+
+/** 读取数据 */
+function load() {
+  try {
+    var raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return defaultData();
+    var d = JSON.parse(raw);
+    // 兜底字段
+    var def = defaultData();
+    for (var k in def) if (!(k in d)) d[k] = def[k];
+    return d;
+  } catch (e) {
+    return defaultData();
+  }
+}
+
+/** 保存数据 */
+function save() {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(DB));
+  } catch (e) {
+    console.warn('保存失败', e);
+  }
+}
+
+var DB = load();
+
+/* =========================================================
+ * 工具函数
+ * ========================================================= */
+
+function $(id) { return document.getElementById(id); }
+function $$(sel) { return document.querySelectorAll(sel); }
+
+/** HTML 转义防注入 */
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c];
+  });
+}
+
+/** Toast 提示 */
+var toastTimer = null;
+function toast(msg) {
+  var el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ el.classList.remove('show'); }, 2400);
+}
+
+/** 计算等级 */
+function calcLevel(points) {
+  var cur = LEVELS[0];
+  for (var i = 0; i < LEVELS.length; i++) {
+    if (points >= LEVELS[i].min) cur = LEVELS[i];
+  }
+  var idx = LEVELS.indexOf(cur);
+  var next = LEVELS[idx + 1] || null;
+  return { lv: cur.lv, title: cur.title, nextMin: next ? next.min : null };
+}
+
+/** 计算用户统计 */
+function getUserStats() {
+  if (!DB.user) return { planCount: 0, postCount: 0, maxLikes: 0, favCount: 0 };
+  var myPosts = DB.posts.filter(function(p){ return p.userId === DB.user.id; });
+  var maxLikes = myPosts.reduce(function(m, p){ return Math.max(m, p.likes); }, 0);
+  return {
+    planCount: DB.user.planCount || 0,
+    postCount: myPosts.length,
+    maxLikes: maxLikes,
+    favCount: DB.favorites.length
+  };
+}
+
+/** 刷新成就，返回新解锁列表 */
+function refreshAchievements() {
+  if (!DB.user) return [];
+  var stats = getUserStats();
+  var newly = [];
+  var userAch = DB.achievements[DB.user.id] || {};
+
+  ACHIEVEMENTS.forEach(function(a) {
+    var r = a.check(stats);
+    var progress = Math.min(100, Math.round((r.cur / r.tgt) * 100));
+    var unlocked = r.cur >= r.tgt;
+    var exist = userAch[a.id];
+
+    if (!exist) {
+      userAch[a.id] = { unlocked: unlocked ? 1 : 0, progress: unlocked ? 100 : progress };
+      if (unlocked) newly.push(a);
+    } else if (unlocked && !exist.unlocked) {
+      userAch[a.id] = { unlocked: 1, progress: 100 };
+      newly.push(a);
+    } else if (!unlocked) {
+      userAch[a.id].progress = progress;
+    }
+  });
+
+  DB.achievements[DB.user.id] = userAch;
+
+  // 累加新解锁成就的积分
+  if (newly.length > 0) {
+    var add = newly.reduce(function(s, a){ return s + a.points; }, 0);
+    DB.user.points += add;
+    // 同步到 users 列表
+    for (var i = 0; i < DB.users.length; i++) {
+      if (DB.users[i].id === DB.user.id) {
+        DB.users[i].points = DB.user.points;
+        break;
+      }
+    }
+  }
+  // 刷新等级
+  var lv = calcLevel(DB.user.points);
+  DB.user.level = lv.lv;
+  save();
+  return newly;
+}
+
+/* =========================================================
+ * Tab 切换
+ * ========================================================= */
+
+function switchTab(name) {
+  $$('.nav-item').forEach(function(b){ b.classList.toggle('active', b.dataset.tab === name); });
+  $$('.tab-page').forEach(function(p){ p.classList.remove('active'); });
+  $('page-' + name).classList.add('active');
+  // 滚动到顶
+  $('page-' + name).scrollTop = 0;
+  // 触发渐显
+  setTimeout(revealObserve, 50);
+  // 按需渲染
+  if (name === 'community') renderPosts();
+  if (name === 'achievements') renderAchievements();
+  if (name === 'profile') renderProfile();
+}
+
+$$('.nav-item').forEach(function(b){
+  b.addEventListener('click', function(){
+    // 未登录访问受保护页
+    var tab = b.dataset.tab;
+    if (!DB.user && (tab === 'plan' || tab === 'achievements' || tab === 'profile')) {
+      toast('请先登录');
+      showAuth();
+      return;
+    }
+    switchTab(tab);
+  });
+});
+
+/* =========================================================
+ * 滚动渐显
+ * ========================================================= */
+function revealObserve() {
+  var els = $$('.reveal:not(.in)');
+  els.forEach(function(el){
+    var rect = el.getBoundingClientRect();
+    if (rect.top < window.innerHeight * 0.92) el.classList.add('in');
+  });
+}
+document.querySelector('.screen').addEventListener('scroll', revealObserve, true);
+window.addEventListener('load', function(){ setTimeout(revealObserve, 100); });
+
+/* =========================================================
+ * 状态栏时钟
+ * ========================================================= */
+function updateClock() {
+  var d = new Date();
+  $('clock').textContent = d.getHours().toString().padStart(2,'0') + ':' + d.getMinutes().toString().padStart(2,'0');
+}
+updateClock();
+setInterval(updateClock, 30000);
+
+/* =========================================================
+ * 规划页交互
+ * ========================================================= */
+
+var formState = { origin: '', destination: '', days: 2, people: 2, transport: ['train'], preference: '去海边发呆' };
+
+function stepChange(key, delta) {
+  if (key === 'days') {
+    formState.days = Math.max(1, Math.min(30, formState.days + delta));
+    $('f-days').textContent = formState.days;
+  } else if (key === 'people') {
+    formState.people = Math.max(1, Math.min(10, formState.people + delta));
+    $('f-people').textContent = formState.people;
+  }
+}
+
+$('f-origin').addEventListener('input', function(e){ formState.origin = e.target.value; });
+$('f-destination').addEventListener('input', function(e){ formState.destination = e.target.value; });
+
+// 交通方式多选：点击 toggle 选中/取消，至少保留一个
+$$('#transport-grid .transport-btn').forEach(function(b){
+  b.addEventListener('click', function(){
+    var v = b.dataset.v;
+    var idx = formState.transport.indexOf(v);
+    if (idx >= 0) {
+      // 已选中：取消（但至少保留一个）
+      if (formState.transport.length <= 1) {
+        toast('至少需要选择一种交通方式');
+        return;
+      }
+      formState.transport.splice(idx, 1);
+      b.classList.remove('active');
+    } else {
+      // 未选中：添加
+      formState.transport.push(v);
+      b.classList.add('active');
+    }
+  });
+});
+
+// 心情偏好 chip 点击：选中并同步 formState
+function selectPref(b) {
+  $$('#pref-grid .chip').forEach(function(x){ x.classList.remove('active'); });
+  b.classList.add('active');
+  formState.preference = b.dataset.v;
+}
+$$('#pref-grid .chip').forEach(function(b){
+  b.addEventListener('click', function(){ selectPref(b); });
+});
+
+// 自定义心情添加：回车或点击"+"按钮
+function addCustomPref() {
+  var input = $('pref-custom');
+  var val = input.value.trim();
+  if (!val) { toast('请输入自定义心情'); return; }
+  // 若已存在同名 chip，直接选中（NodeList 需转 Array 才能 filter）
+  var existed = Array.prototype.slice.call($$('#pref-grid .chip')).filter(function(x){ return x.dataset.v === val; })[0];
+  if (existed) { selectPref(existed); input.value = ''; return; }
+  // 创建新 chip
+  var chip = document.createElement('button');
+  chip.className = 'chip';
+  chip.dataset.v = val;
+  chip.textContent = val;
+  chip.addEventListener('click', function(){ selectPref(chip); });
+  $('pref-grid').appendChild(chip);
+  selectPref(chip);
+  input.value = '';
+  toast('已添加自定义心情：' + val);
+}
+$('pref-custom-add').addEventListener('click', addCustomPref);
+$('pref-custom').addEventListener('keydown', function(e){
+  if (e.key === 'Enter' || e.keyCode === 13) { e.preventDefault(); addCustomPref(); }
+});
+
+$('generate-btn').addEventListener('click', generatePlan);
+
+/**
+ * 生成行程方案（纯 AI 模式）
+ * 直接调用代理服务，失败提示错误
+ */
+function generatePlan() {
+  var origin = formState.origin.trim();
+  if (!origin) { toast('请填写出发地'); return; }
+
+  var btn = $('generate-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9" opacity=".3"/><path d="M12 3a9 9 0 0 1 9 9" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="1s" repeatCount="indefinite"/></path></svg> AI 正在辨认远方…';
+
+  // 调用代理服务，失败提示错误（无降级）
+  generatePlanAI(formState).then(function(plan) {
+    finishGenerate(plan);
+  }).catch(function(err) {
+    console.warn('AI 生成失败:', err.message);
+    toast('AI 服务不可用：' + err.message + '，请检查代理服务');
+    btn.disabled = false;
+    btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg> 重新生成';
+  });
+}
+
+/**
+ * 调用本地代理 AI 生成行程
+ * @param {Object} formState - 表单状态 {origin, days, people, transport, preference}
+ * @returns {Promise<Object>} plan 对象
+ */
+function generatePlanAI(formState) {
+  return new Promise(function(resolve, reject) {
+    // 90 秒超时保护，大模型生成结构化行程可能需要较长时间
+    var controller = new AbortController();
+    var timeoutId = setTimeout(function() {
+      controller.abort();
+      reject(new Error('AI 请求超时'));
+    }, 90000);
+
+    fetch('/api/ai-plan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        origin: formState.origin,
+        destination: formState.destination,
+        days: formState.days,
+        people: formState.people,
+        transport: formState.transport,
+        preference: formState.preference
+      }),
+      signal: controller.signal
+    }).then(function(res) {
+      clearTimeout(timeoutId);
+      if (!res.ok) return res.json().then(function(d) { throw new Error(d.error || 'AI 服务错误'); });
+      return res.json();
+    }).then(function(data) {
+      if (!data.ok || !data.plan) throw new Error('AI 返回数据格式错误');
+      // 补齐 key 与 alternatives 字段（AI 模式无备选目的地）
+      data.plan.key = 'ai_' + Date.now();
+      data.plan.alternatives = [];
+      resolve(data.plan);
+    }).catch(function(err) {
+      clearTimeout(timeoutId);
+      reject(err);
+    });
+  });
+}
+
+/**
+ * 生成完成后的统一处理
+ * @param {Object} plan - 行程对象
+ */
+function finishGenerate(plan) {
+  if (!plan) { $('generate-btn').disabled = false; return; }
+  DB.currentPlan = plan;
+  if (DB.user) {
+    DB.user.planCount = (DB.user.planCount || 0) + 1;
+    for (var i = 0; i < DB.users.length; i++) {
+      if (DB.users[i].id === DB.user.id) {
+        DB.users[i].planCount = DB.user.planCount;
+        break;
+      }
+    }
+    save();
+    var newly = refreshAchievements();
+    renderPlanResult(plan);
+    if (newly.length > 0) showAchModal(newly[0]);
+  } else {
+    renderPlanResult(plan);
+  }
+  var btn = $('generate-btn');
+  btn.disabled = false;
+  btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg> 重新生成';
+  toast('AI 行程已生成');
+}
+
+function renderPlanResult(plan) {
+  var metaHtml = plan.meta.map(function(m){ return '<span>' + esc(m) + '</span>'; }).join('');
+  var routeHtml = plan.route.map(function(r){
+    return '<div class="route-point"><b>' + esc(r[0]) + '</b><span>' + esc(r[1]) + '</span></div>';
+  }).join('');
+  var outHtml = plan.outputs.map(function(o){
+    return '<div class="output-item"><small>' + esc(o[0]) + '</small><b>' + esc(o[1]) + '</b></div>';
+  }).join('');
+
+  // 备选目的地
+  var altHtml = '';
+  if (plan.alternatives && plan.alternatives.length > 0) {
+    altHtml = '<div style="margin-top:14px;padding:12px;border-radius:14px;background:var(--paper-2);border:1px dashed var(--line)">' +
+      '<div style="font-size:10px;font-weight:800;color:var(--ink-soft);letter-spacing:.1em;margin-bottom:8px">GO 也为你看了这些远方</div>' +
+      plan.alternatives.map(function(a){
+        return '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;font-size:12px">' +
+          '<b style="font-weight:700">' + esc(a.name) + '</b>' +
+          '<span style="color:var(--ink-soft)">距出发地 ' + a.km + 'km · ' + a.hours + 'h</span>' +
+        '</div>';
+      }).join('') +
+    '</div>';
+  }
+
+  // 收藏状态
+  var favd = DB.favorites.some(function(f){ return f.key === plan.key || f.title === plan.title; });
+
+  $('plan-result-wrap').innerHTML =
+    '<div class="plan-result">' +
+      '<div class="plan-head">' +
+        '<div><h3>' + esc(plan.title) + '</h3><div class="plan-meta">' + metaHtml + '</div></div>' +
+        '<span class="plan-score">' + esc(plan.score) + '</span>' +
+      '</div>' +
+      '<div class="route-line">' + routeHtml + '</div>' +
+      '<div class="output-grid">' + outHtml + '</div>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px">' +
+        '<small style="font-size:11px;color:var(--ink-soft);font-weight:700">' + esc(plan.mapSummary) + '</small>' +
+        (plan.amapUrl ? '<a href="' + plan.amapUrl + '" target="_blank" rel="noopener" style="font-size:11px;font-weight:800;color:var(--accent);text-decoration:none">高德地图打开 →</a>' : '') +
+      '</div>' +
+      '<div class="map-wrap"><div id="mapContainer"></div></div>' +
+      '<div class="map-legend">' +
+        '<span><i style="background:#14b8a6"></i>出发/返程</span>' +
+        '<span><i style="background:#5b8cff"></i>交通</span>' +
+        '<span><i style="background:#ff6b35"></i>景点</span>' +
+        '<span><i style="background:#ffd166"></i>餐饮</span>' +
+        '<span><i style="background:#8b5cf6"></i>住宿</span>' +
+      '</div>' +
+      altHtml +
+      '<button class="btn ' + (favd ? 'btn-ghost' : 'btn-dark') + '" id="fav-btn" style="margin-top:14px" ' + (favd ? 'disabled' : '') + '>' +
+        '<svg width="15" height="15" viewBox="0 0 24 24" fill="' + (favd ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>' +
+        (favd ? '已收藏' : '收藏行程') +
+      '</button>' +
+    '</div>';
+
+  // 渲染地图
+  renderMap(plan.mapPoints);
+
+  // 收藏按钮
+  if (!favd) {
+    $('fav-btn').addEventListener('click', function(){
+      DB.favorites.push({ key: plan.key, title: plan.title, payload: plan, createdAt: new Date().toISOString() });
+      save();
+      var newly = refreshAchievements();
+      renderPlanResult(plan);
+      toast('已收藏到我的行程');
+      if (newly.length > 0) showAchModal(newly[0]);
+    });
+  }
+}
+
+/* =========================================================
+ * 地图渲染（Leaflet + 高德地图瓦片层，免 key 稳定显示）
+ * ========================================================= */
+
+var mapInstance = null;
+var mapScriptLoaded = false;
+
+/** 动态加载 Leaflet JS */
+function loadMapScript(callback) {
+  if (window.L) { callback(); return; }
+  if (mapScriptLoaded) {
+    var wait = setInterval(function(){
+      if (window.L) { clearInterval(wait); callback(); }
+    }, 100);
+    return;
+  }
+  mapScriptLoaded = true;
+  var s = document.createElement('script');
+  s.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+  s.integrity = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
+  s.crossOrigin = '';
+  s.onerror = function(){ mapScriptLoaded = false; console.warn('Leaflet 加载失败'); };
+  document.head.appendChild(s);
+  s.onload = function(){ callback(); };
+}
+
+/** 生成圆形标注 SVG data URI */
+function dotIcon(color) {
+  var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30">' +
+    '<circle cx="15" cy="15" r="12" fill="' + color + '" stroke="#fff" stroke-width="2"/>' +
+    '<circle cx="15" cy="15" r="6" fill="#fff" opacity=".75"/>' +
+    '</svg>';
+  return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+}
+
+/** 生成带文字标签的标注图标 */
+function labeledIcon(label, color) {
+  var w = Math.max(40, label.length * 14 + 16);
+  var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="44">' +
+    '<circle cx="15" cy="28" r="12" fill="' + color + '" stroke="#fff" stroke-width="2"/>' +
+    '<circle cx="15" cy="28" r="6" fill="#fff" opacity=".75"/>' +
+    '<rect x="28" y="18" width="' + (w - 30) + '" height="20" rx="10" fill="#fff" stroke="' + color + '" stroke-width="1" stroke-opacity=".3"/>' +
+    '<text x="' + (15 + (w-30)/2) + '" y="32" text-anchor="middle" font-family="-apple-system,PingFang SC,sans-serif" font-size="11" font-weight="800" fill="' + color + '">' + label + '</text>' +
+    '</svg>';
+  return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+}
+
+function renderMap(points) {
+  loadMapScript(function(){
+    try {
+      if (mapInstance) { mapInstance.remove(); mapInstance = null; }
+      var container = $('mapContainer');
+      if (!container) return;
+
+      // 初始化地图，使用高德瓦片层（GCJ-02 坐标系，与国内标注匹配）
+      mapInstance = L.map(container, {
+        zoom: 8,
+        zoomControl: false,
+        attributionControl: false
+      });
+
+      // 高德地图标准瓦片层（免 key，直接通过 webst 瓦片服务器加载）
+      L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}', {
+        subdomains: ['1', '2', '3', '4'],
+        maxZoom: 18,
+        crossOrigin: true
+      }).addTo(mapInstance);
+
+      // 缩放控件放右下
+      L.control.zoom({ position: 'bottomright' }).addTo(mapInstance);
+
+      // 标注点（注意：高德瓦片是 GCJ-02 坐标，国内坐标直接使用即可）
+      // 兜底：对 food/stay 类小地点做"吸附"——若偏离所有 scenic/transport 点位过远
+      // （LLM 容易编造小地点坐标导致地图上乱飘），则吸附到最近的参考点位
+      var REF_TYPES = ['start', 'end', 'transport', 'scenic'];
+      var refPoints = points.filter(function(p){
+        return REF_TYPES.indexOf(p[3]) !== -1;
+      });
+      function distanceDeg(a, b) {
+        var dx = a[1] - b[1];
+        var dy = a[2] - b[2];
+        return Math.sqrt(dx * dx + dy * dy);
+      }
+      function snapIfTooFar(p) {
+        if (!refPoints.length) return p;
+        if (REF_TYPES.indexOf(p[3]) !== -1) return p; // 仅处理小地点
+        // 找最近的参考点
+        var nearest = refPoints[0];
+        var minD = distanceDeg(p, nearest);
+        for (var i = 1; i < refPoints.length; i++) {
+          var d = distanceDeg(p, refPoints[i]);
+          if (d < minD) { minD = d; nearest = refPoints[i]; }
+        }
+        // 阈值 0.5 度 ≈ 50km，超过则视为 LLM 编造，吸附到参考点
+        if (minD > 0.5) {
+          return [p[0], nearest[1], nearest[2], p[3], p[4]];
+        }
+        return p;
+      }
+      var safePoints = points.map(snapIfTooFar);
+
+      var latlngs = [];
+      safePoints.forEach(function(p, idx){
+        var type = p[3] || 'scenic';
+        var style = STOP_STYLE[type] || STOP_STYLE.scenic;
+        var icon = L.divIcon({
+          html: '<div class="go-marker" style="--c:' + style.color + ';position:relative"></div>',
+          className: '',
+          iconSize: [30, 30],
+          iconAnchor: [15, 15]
+        });
+        var marker = L.marker([p[1], p[2]], { icon: icon }).addTo(mapInstance);
+        marker.bindPopup(
+          '<div class="popup-title">' + esc(p[0]) + '</div>' +
+          '<div class="popup-tag" style="background:' + style.color + '22;color:' + style.color + '">' + esc(style.label) + '</div>' +
+          '<div class="popup-desc">' + esc(p[4] || '路线停靠点') + '</div>',
+          { offset: [0, -12] }
+        );
+        // 标签（仅出发/返程/重要点显示，避免拥挤）
+        if (type === 'start' || type === 'end' || idx === 0) {
+          var labelIcon = L.divIcon({
+            html: '<div class="go-label" style="--c:' + style.color + '">' + esc(p[0]) + '</div>',
+            className: '',
+            iconSize: [120, 20],
+            iconAnchor: [60, -16]
+          });
+          L.marker([p[1], p[2]], { icon: labelIcon, interactive: false }).addTo(mapInstance);
+        }
+        latlngs.push([p[1], p[2]]);
+      });
+
+      // 虚线连线
+      L.polyline(latlngs, {
+        color: '#ff6b3d',
+        weight: 3,
+        opacity: 0.85,
+        dashArray: '10, 6',
+        lineCap: 'round',
+        lineJoin: 'round'
+      }).addTo(mapInstance);
+
+      // 自适应视野
+      if (latlngs.length > 1) {
+        mapInstance.fitBounds(L.latLngBounds(latlngs), { padding: [40, 40] });
+      } else if (latlngs.length === 1) {
+        mapInstance.setView(latlngs[0], 10);
+      }
+    } catch (e) {
+      console.warn('地图渲染失败', e);
+      var c = $('mapContainer');
+      if (c) c.innerHTML = '<div style="position:absolute;inset:0;display:grid;place-items:center;background:var(--paper-2);text-align:center;padding:20px"><div><div style="font-size:32px;margin-bottom:6px">🗺️</div><div style="font-size:13px;color:var(--ink-soft)">地图加载失败<br>可点击上方链接在高德地图查看</div></div></div>';
+    }
+  });
+}
+
+/* =========================================================
+ * 社区页
+ * ========================================================= */
+
+var currentTag = '全部';
+
+$$('#tag-filter .chip').forEach(function(b){
+  b.addEventListener('click', function(){
+    $$('#tag-filter .chip').forEach(function(x){ x.classList.remove('active'); });
+    b.classList.add('active');
+    currentTag = b.dataset.v;
+    renderPosts();
+  });
+});
+
+function renderPosts() {
+  var list = DB.posts.slice().sort(function(a,b){ return b.id - a.id; });
+  if (currentTag !== '全部') {
+    list = list.filter(function(p){ return p.tags.indexOf(currentTag) >= 0; });
+  }
+  var wrap = $('posts-list');
+  if (list.length === 0) {
+    wrap.innerHTML = '<div class="empty"><div class="emoji">🌿</div>这里还没有动态<br>成为第一个分享旅途的人</div>';
+    return;
+  }
+  wrap.innerHTML = list.map(function(p){
+    var liked = DB.user && DB.likes[p.id] && DB.likes[p.id].indexOf(DB.user.id) >= 0;
+    var tagsHtml = p.tags.map(function(t){ return '<span>#' + esc(t) + '</span>'; }).join('');
+    return '<div class="post-card">' +
+      '<div class="post-head">' +
+        '<div class="avatar">' + esc(p.nickname.charAt(0)) + '</div>' +
+        '<div class="meta"><b>' + esc(p.nickname) + '</b><small>' + esc(p.createdAt) + '</small></div>' +
+        (p.destination ? '<span class="post-dest"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 22s8-7.5 8-13a8 8 0 1 0-16 0c0 5.5 8 13 8 13z"/><circle cx="12" cy="9" r="2.5"/></svg>' + esc(p.destination) + '</span>' : '') +
+      '</div>' +
+      '<h3>' + esc(p.title) + '</h3>' +
+      '<p>' + esc(p.content) + '</p>' +
+      (tagsHtml ? '<div class="post-tags">' + tagsHtml + '</div>' : '') +
+      '<div class="post-foot">' +
+        '<button class="like-btn ' + (liked ? 'liked' : '') + '" data-id="' + p.id + '">' +
+          '<svg width="15" height="15" viewBox="0 0 24 24" fill="' + (liked ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>' +
+          p.likes +
+        '</button>' +
+        '<span style="font-size:11px;color:var(--ink-soft);font-weight:700">生成同款 →</span>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+
+  // 绑定点赞
+  $$('#posts-list .like-btn').forEach(function(b){
+    b.addEventListener('click', function(){ toggleLike(Number(b.dataset.id)); });
+  });
+}
+
+function toggleLike(postId) {
+  if (!DB.user) { toast('请先登录'); showAuth(); return; }
+  if (!DB.likes[postId]) DB.likes[postId] = [];
+  var arr = DB.likes[postId];
+  var idx = arr.indexOf(DB.user.id);
+  var post = DB.posts.find(function(p){ return p.id === postId; });
+  if (!post) return;
+  if (idx >= 0) {
+    arr.splice(idx, 1);
+    post.likes = Math.max(0, post.likes - 1);
+  } else {
+    arr.push(DB.user.id);
+    post.likes += 1;
+    // 如果是别人动态，刷新对方成就（demo 简化：只刷新当前用户可见）
+    if (post.userId !== DB.user.id) {
+      // 找到作者并刷新
+      for (var i = 0; i < DB.users.length; i++) {
+        if (DB.users[i].id === post.userId) {
+          // 模拟：直接累计作者积分
+          break;
+        }
+      }
+    }
+  }
+  save();
+  // 刷新当前用户成就（自己发帖获赞场景）
+  var newly = refreshAchievements();
+  renderPosts();
+  if (newly.length > 0) showAchModal(newly[0]);
+}
+
+/* 发帖弹窗（简化：用 prompt 替代复杂 modal） */
+$('compose-btn').addEventListener('click', function(){
+  if (!DB.user) { toast('请先登录后发布'); showAuth(); return; }
+  showComposeModal();
+});
+
+function showComposeModal() {
+  var mask = document.createElement('div');
+  mask.className = 'modal-mask show';
+  mask.style.zIndex = 190;
+  mask.innerHTML =
+    '<div class="modal" style="text-align:left">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">' +
+        '<b style="font-size:17px;font-weight:850">分享你的旅途</b>' +
+        '<button id="compose-close" style="background:none;border:0;font-size:18px;color:var(--ink-soft);cursor:pointer">×</button>' +
+      '</div>' +
+      '<input class="input" id="c-title" placeholder="标题" style="margin-bottom:8px">' +
+      '<textarea class="input" id="c-content" placeholder="写写你的路线、心情、值得记住的瞬间…" rows="4" style="resize:none;margin-bottom:8px"></textarea>' +
+      '<input class="input" id="c-dest" placeholder="目的地（如：阿那亚）" style="margin-bottom:8px">' +
+      '<input class="input" id="c-tags" placeholder="标签（空格分隔，如：海边 短途）" style="margin-bottom:14px">' +
+      '<button class="btn btn-primary" id="c-submit">发布动态</button>' +
+    '</div>';
+  document.querySelector('.phone').appendChild(mask);
+  $('compose-close').addEventListener('click', function(){ mask.remove(); });
+  $('c-submit').addEventListener('click', function(){
+    var title = $('c-title').value.trim();
+    var content = $('c-content').value.trim();
+    if (!title || !content) { toast('请填写标题与正文'); return; }
+    var dest = $('c-dest').value.trim();
+    var tags = $('c-tags').value.split(/[\s,，]+/).filter(Boolean);
+    var newPost = {
+      id: Date.now(),
+      userId: DB.user.id,
+      nickname: DB.user.nickname,
+      title: title,
+      content: content,
+      destination: dest,
+      tags: tags,
+      likes: 0,
+      createdAt: new Date().toISOString().slice(0, 10)
+    };
+    DB.posts.push(newPost);
+    save();
+    var newly = refreshAchievements();
+    mask.remove();
+    renderPosts();
+    toast('动态已发布');
+    if (newly.length > 0) showAchModal(newly[0]);
+  });
+}
+
+/* =========================================================
+ * 成就页
+ * ========================================================= */
+
+function renderAchievements() {
+  if (!DB.user) return;
+  // 先刷新
+  refreshAchievements();
+
+  var lv = calcLevel(DB.user.points);
+  var curMin = LEVELS.find(function(x){ return x.lv === lv.lv; }).min;
+  var progressInLevel = lv.nextMin ? Math.round(((DB.user.points - curMin) / (lv.nextMin - curMin)) * 100) : 100;
+
+  $('level-card-wrap').innerHTML =
+    '<div class="level-card">' +
+      '<div class="lv-row">' +
+        '<div class="lv-badge">Lv' + lv.lv + '</div>' +
+        '<div class="lv-info"><b>' + esc(lv.title) + '</b><span>' + esc(DB.user.nickname) + '</span></div>' +
+      '</div>' +
+      '<div class="lv-progress">' +
+        '<div class="bar"><div style="width:' + progressInLevel + '%"></div></div>' +
+        '<div class="labels"><span class="pts">' + DB.user.points + ' 积分</span>' +
+        (lv.nextMin ? '<span class="next">距 Lv' + (lv.lv + 1) + ' 还差 ' + (lv.nextMin - DB.user.points) + '</span>' : '<span class="next" style="color:var(--sun)">已达最高级</span>') +
+        '</div>' +
+      '</div>' +
+    '</div>';
+
+  // 徽章墙
+  var stats = getUserStats();
+  var userAch = DB.achievements[DB.user.id] || {};
+  $('ach-grid').innerHTML = ACHIEVEMENTS.map(function(a){
+    var r = a.check(stats);
+    var recorded = userAch[a.id] || { unlocked: 0, progress: 0 };
+    var unlocked = recorded.unlocked === 1;
+    var progress = unlocked ? 100 : Math.min(100, Math.round((r.cur / r.tgt) * 100));
+    return '<div class="ach-item ' + (unlocked ? 'unlocked' : 'locked') + '">' +
+      '<div class="ach-icon">' + (ACH_ICONS[a.icon] || ACH_ICONS.sparkles) + '</div>' +
+      '<b>' + esc(a.name) + '</b>' +
+      '<small>' + esc(a.desc) + '</small>' +
+      '<span class="pts">+' + a.points + '</span>' +
+      (unlocked ? '' : '<div class="ach-progress"><div style="width:' + progress + '%"></div></div><small style="margin-top:3px">' + r.cur + '/' + r.tgt + '</small>') +
+    '</div>';
+  }).join('');
+
+  // 排行榜
+  var board = DB.users.slice().sort(function(a,b){ return b.points - a.points; }).slice(0, 10);
+  if (board.length === 0) {
+    $('rank-list').innerHTML = '<div class="empty"><div class="emoji">🏆</div>还没有排行数据</div>';
+  } else {
+    $('rank-list').innerHTML = board.map(function(u, i){
+      var isMe = DB.user && u.id === DB.user.id;
+      var medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '';
+      return '<div class="rank-row ' + (isMe ? 'me' : '') + '">' +
+        '<div class="rank-num">' + (medal || (i + 1)) + '</div>' +
+        '<div class="avatar">' + esc(u.nickname.charAt(0)) + '</div>' +
+        '<div class="info"><b>' + esc(u.nickname) + (isMe ? ' (我)' : '') + '</b><small>Lv' + u.level + ' · 规划 ' + (u.planCount || 0) + ' 次</small></div>' +
+        '<div class="pts">' + u.points + '</div>' +
+      '</div>';
+    }).join('');
+  }
+}
+
+/* 成就解锁弹窗 */
+function showAchModal(ach) {
+  $('ach-modal-name').textContent = ach.name;
+  $('ach-modal-pts').innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg> +' + ach.points + ' 积分';
+  $('ach-modal').classList.add('show');
+}
+function closeAchModal() {
+  $('ach-modal').classList.remove('show');
+  // 刷新当前页
+  var active = document.querySelector('.tab-page.active');
+  if (active && active.id === 'page-achievements') renderAchievements();
+  if (active && active.id === 'page-profile') renderProfile();
+}
+
+/* =========================================================
+ * 我的页
+ * ========================================================= */
+
+function renderProfile() {
+  if (!DB.user) { $('profile-content').innerHTML = ''; return; }
+  var u = DB.user;
+  var lv = calcLevel(u.points);
+  $('profile-content').innerHTML =
+    '<div class="profile-header">' +
+      '<div class="avatar">' + esc(u.nickname.charAt(0)) + '</div>' +
+      '<b>' + esc(u.nickname) + '</b>' +
+      '<small>Lv' + lv.lv + ' · ' + esc(lv.title) + ' · ' + esc(u.email) + '</small>' +
+    '</div>' +
+    '<div class="stats-row">' +
+      '<div class="stat-box"><div class="v">' + (u.planCount || 0) + '</div><div class="l">规划次数</div></div>' +
+      '<div class="stat-box"><div class="v">' + DB.favorites.length + '</div><div class="l">收藏行程</div></div>' +
+      '<div class="stat-box"><div class="v">' + u.points + '</div><div class="l">积分</div></div>' +
+    '</div>' +
+    '<div class="menu-item" onclick="switchTab(\'achievements\')">' +
+      '<div class="icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="6"/><path d="M8.5 13.5L7 22l5-3 5 3-1.5-8.5"/></svg></div>' +
+      '<b>我的成就</b><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>' +
+    '</div>' +
+    '<div class="menu-item" onclick="switchTab(\'plan\')">' +
+      '<div class="icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 20l-6-3V4l6 3 6-3 6 3v13l-6-3-6 3z"/></svg></div>' +
+      '<b>继续规划</b><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>' +
+    '</div>' +
+    '<div class="menu-item" onclick="switchTab(\'community\')">' +
+      '<div class="icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>' +
+      '<b>我的动态</b><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>' +
+    '</div>' +
+    '<button class="btn btn-ghost" style="margin-top:14px" id="logout-btn">退出登录</button>' +
+    '<div style="text-align:center;font-size:11px;color:var(--ink-soft);margin-top:16px">GO · AI Travel Companion · Demo</div>';
+
+  $('logout-btn').addEventListener('click', function(){
+    DB.user = null;
+    DB.favorites = [];
+    DB.currentPlan = null;
+    save();
+    toast('已退出登录');
+    switchTab('home');
+    showAuth();
+  });
+}
+
+/* =========================================================
+ * 认证（注册/登录）
+ * ========================================================= */
+
+function showAuth() {
+  $('auth-wrap').classList.add('show');
+  switchAuthMode('login');
+}
+function hideAuth() {
+  $('auth-wrap').classList.remove('show');
+}
+
+function switchAuthMode(mode) {
+  DB.authMode = mode;
+  $$('.auth-tabs button').forEach(function(b){
+    b.classList.toggle('active', b.dataset.mode === mode);
+  });
+  $('nickname-field').style.display = mode === 'register' ? 'block' : 'none';
+  $('auth-submit').textContent = mode === 'login' ? '登录' : '注册并开始';
+}
+
+$$('.auth-tabs button').forEach(function(b){
+  b.addEventListener('click', function(){ switchAuthMode(b.dataset.mode); });
+});
+
+$('auth-submit').addEventListener('click', function(){
+  var email = $('auth-email').value.trim();
+  var password = $('auth-password').value;
+  var nickname = $('auth-nickname').value.trim();
+
+  if (!email || !password) { toast('请填写邮箱与密码'); return; }
+  if (password.length < 6) { toast('密码至少 6 位'); return; }
+  if (DB.authMode === 'register' && !nickname) { toast('请填写昵称'); return; }
+
+  if (DB.authMode === 'register') {
+    // 检查重复
+    var exist = DB.users.find(function(u){ return u.email === email; });
+    if (exist) { toast('该邮箱已注册'); return; }
+    var newUser = {
+      id: 'u_' + Date.now(),
+      email: email,
+      password: password,  // demo 简化，未做哈希
+      nickname: nickname,
+      points: 0,
+      level: 1,
+      planCount: 0
+    };
+    DB.users.push(newUser);
+    DB.user = newUser;
+    DB.favorites = [];
+    save();
+    hideAuth();
+    toast('注册成功，启程吧');
+    switchTab('plan');
+  } else {
+    var u = DB.users.find(function(x){ return x.email === email && x.password === password; });
+    if (!u) { toast('邮箱或密码错误'); return; }
+    DB.user = u;
+    DB.favorites = (DB.achievements[u.id] || []).length ? DB.favorites : [];
+    save();
+    hideAuth();
+    toast('欢迎回来，' + u.nickname);
+    switchTab('home');
+  }
+  // 清空表单
+  $('auth-email').value = '';
+  $('auth-password').value = '';
+  $('auth-nickname').value = '';
+});
+
+/* =========================================================
+ * 初始化
+ * ========================================================= */
+
+// 进入时若未登录，显示登录页
+if (!DB.user) {
+  showAuth();
+} else {
+  hideAuth();
+}
+
+// 首次进入预生成一次（仅登录后）
+// 不自动生成，留给用户主动操作
+
+// 状态栏初始
+</script>
+</body>
+</html>
